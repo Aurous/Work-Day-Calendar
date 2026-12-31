@@ -1,11 +1,10 @@
 import { $fetch, fetch, setup, url } from '@nuxt/test-utils/e2e';
-import Database from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { io } from 'socket.io-client';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { Calendar, Task } from '../shared/types';
+import type { Calendar, CalendarEvent, Task } from '../shared/types';
 
 const dir = mkdtempSync(join(tmpdir(), 'work-day-calendar-'));
 const databaseFile = join(dir, 'test.sqlite3');
@@ -44,6 +43,42 @@ async function createCalendar(): Promise<Calendar> {
 	return response.json();
 }
 
+const eventTimes = {
+	startDT: '2099-01-01T09:00:00.000Z',
+	endDT: '2099-01-01T09:30:00.000Z',
+};
+
+async function createEvent(overrides = {}): Promise<CalendarEvent> {
+	const response = await send('POST', '/api/events', {
+		title: 'Standup',
+		...eventTimes,
+		...overrides,
+	});
+	expect(response.status).toBe(201);
+	return response.json();
+}
+
+/** Resolves once a connected client hears `name` as a result of `action`. */
+async function expectNotification(
+	name: string,
+	action: () => Promise<unknown>
+) {
+	const socket = io(url('/'));
+	try {
+		await new Promise<void>((resolve, reject) => {
+			socket.on('connect', resolve);
+			socket.on('connect_error', reject);
+		});
+		const notified = new Promise<void>((resolve) =>
+			socket.on(name, () => resolve())
+		);
+		await action();
+		await notified;
+	} finally {
+		socket.disconnect();
+	}
+}
+
 describe('creating tasks', () => {
 	it('stores the task with its due date in UTC', async () => {
 		const created = await createTask();
@@ -67,22 +102,8 @@ describe('creating tasks', () => {
 		expect((await send('POST', '/api/tasks', body)).status).toBe(400);
 	});
 
-	it('tells connected clients about the new task', async () => {
-		const socket = io(url('/'));
-		try {
-			await new Promise<void>((resolve, reject) => {
-				socket.on('connect', resolve);
-				socket.on('connect_error', reject);
-			});
-			const notified = new Promise<void>((resolve) =>
-				socket.on('task', () => resolve())
-			);
-			await createTask();
-			await notified;
-		} finally {
-			socket.disconnect();
-		}
-	});
+	it('tells connected clients about the new task', () =>
+		expectNotification('task', () => createTask()));
 });
 
 describe('updating tasks', () => {
@@ -155,7 +176,7 @@ describe('reading tasks', () => {
 	});
 });
 
-describe('calendars and events', () => {
+describe('calendars', () => {
 	it('updates a calendar', async () => {
 		const { id } = await createCalendar();
 		const values = { name: 'Home', color: '#15803d' };
@@ -170,19 +191,33 @@ describe('calendars and events', () => {
 			404
 		);
 	});
+});
+
+describe('events', () => {
+	it('stores an event with its times in UTC', async () => {
+		const { id: calendarId } = await createCalendar();
+		const created = await createEvent({
+			startDT: '2099-01-01T09:00:00-05:00',
+			endDT: '2099-01-01T10:00:00-05:00',
+			calendarId,
+		});
+
+		expect(created).toEqual({
+			id: created.id,
+			title: 'Standup',
+			startDT: '2099-01-01T14:00:00.000Z',
+			endDT: '2099-01-01T15:00:00.000Z',
+			calendarId,
+		});
+		expect(await $fetch(`/api/events/${created.id}`)).toEqual(created);
+	});
 
 	it("updates an event and lists it with its calendar's color", async () => {
 		const { id: calendarId, color } = await createCalendar();
-		// there is no endpoint for creating events, so add one directly
-		const db = new Database(databaseFile);
-		const { lastInsertRowid } = db
-			.prepare('insert into event (title) values (?)')
-			.run('Draft');
-		db.close();
-		const id = Number(lastInsertRowid);
+		const { id } = await createEvent({ calendarId });
 		const start = new Date();
 		const values = {
-			title: 'Standup',
+			title: 'Renamed',
 			startDT: start.toISOString(),
 			endDT: new Date(start.getTime() + 60_000).toISOString(),
 			calendarId,
@@ -198,36 +233,56 @@ describe('calendars and events', () => {
 		});
 	});
 
-	it('returns 404 and 400 when updating events', async () => {
+	it.each([
+		['a blank title', { title: ' ' }],
+		['an invalid date', { startDT: 'tomorrow' }],
+		['an end that is not after the start', { endDT: eventTimes.startDT }],
+		['an unknown calendar', { calendarId: 99999 }],
+	])('rejects %s with a 400', async (_name, overrides) => {
 		const { id: calendarId } = await createCalendar();
-		const values = {
-			title: 'Standup',
-			startDT: '2099-01-01T09:00:00Z',
-			endDT: '2099-01-01T09:30:00Z',
-			calendarId,
-		};
+		const { id } = await createEvent({ calendarId });
+		const body = { title: 'Standup', ...eventTimes, calendarId, ...overrides };
 
-		expect((await send('PUT', '/api/events/99999', values)).status).toBe(404);
-		expect(
-			(
-				await send('PUT', '/api/events/1', {
-					...values,
-					endDT: values.startDT,
-				})
-			).status
-		).toBe(400);
+		expect((await send('POST', '/api/events', body)).status).toBe(400);
+		expect((await send('PUT', `/api/events/${id}`, body)).status).toBe(400);
+	});
+
+	it('returns 404 for an unknown event', async () => {
+		const { id: calendarId } = await createCalendar();
+		const body = { title: 'Standup', ...eventTimes, calendarId };
+
+		expect((await fetch('/api/events/99999')).status).toBe(404);
+		expect((await send('PUT', '/api/events/99999', body)).status).toBe(404);
+	});
+
+	it('tells connected clients about the new event', async () => {
+		const { id: calendarId } = await createCalendar();
+		await expectNotification('calendar', () => createEvent({ calendarId }));
 	});
 });
 
 describe('pages', () => {
-	it.each(['/', '/tasks', '/tasks/new', '/calendars', '/calendars/new'])(
-		'renders %s',
+	it.each([
+		'/',
+		'/tasks',
+		'/tasks/new',
+		'/calendars',
+		'/calendars/new',
+		'/events/new',
+	])('renders %s', async (path) => {
+		expect((await fetch(path)).status).toBe(200);
+	});
+
+	it('renders the edit page of an event', async () => {
+		const { id: calendarId } = await createCalendar();
+		const { id } = await createEvent({ calendarId });
+		expect((await fetch(`/events/${id}`)).status).toBe(200);
+	});
+
+	it.each(['/tasks/99999', '/events/99999'])(
+		'shows a 404 page for %s',
 		async (path) => {
-			expect((await fetch(path)).status).toBe(200);
+			expect((await fetch(path)).status).toBe(404);
 		}
 	);
-
-	it('shows a 404 page for an unknown task', async () => {
-		expect((await fetch('/tasks/99999')).status).toBe(404);
-	});
 });

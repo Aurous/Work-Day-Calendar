@@ -153,7 +153,15 @@
 </script>
 
 <template>
-	<div class="grid h-full w-full grid-cols-1">
+	<div class="relative grid h-full w-full grid-cols-1">
+		<!-- the last grid column is always free, so this covers no event -->
+		<UButton
+			to="/events/new"
+			icon="i-lucide-plus"
+			aria-label="New event"
+			title="New event"
+			class="absolute top-2 right-2 z-10"
+		/>
 		<div class="col-start-1 row-start-1">
 			<div
 				class="grid h-full"
@@ -189,9 +197,10 @@
 					gridTemplateColumns: `repeat(${totalColumnWidth}, minmax(0, 1fr))`,
 				}"
 			>
-				<div
+				<NuxtLink
 					v-for="event in events"
 					:key="event.id"
+					:to="`/events/${event.id}`"
 					class="flex justify-between truncate rounded-sm border text-white"
 					:style="getEventStyle(event)"
 				>
@@ -202,7 +211,7 @@
 						{{ event.start.toFormat('h:mma') }} -
 						{{ event.end.toFormat('h:mma') }}
 					</div>
-				</div>
+				</NuxtLink>
 			</div>
 		</div>
 	</div>

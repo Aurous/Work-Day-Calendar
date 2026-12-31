@@ -35,3 +35,13 @@ export async function findRow(
 	}
 	return row;
 }
+
+/** Throws a 400 if an event refers to a calendar that does not exist. */
+export async function requireCalendar(knex: Knex, id: number) {
+	if (!(await knex('calendar').where({ id }).first())) {
+		throw createError({
+			statusCode: 400,
+			statusMessage: 'calendarId does not match a calendar',
+		});
+	}
+}
