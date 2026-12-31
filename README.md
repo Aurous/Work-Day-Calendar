@@ -1,75 +1,57 @@
-# Nuxt Minimal Starter
+# Work Day Calendar
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+A dashboard for the working day: today's schedule on one side, the tasks that need attention on the other. It is meant to stay open on a screen, so changes to tasks and calendars show up without a reload.
+
+![Home page with today's date, a task list and the day's schedule](docs/screenshot.jpg)
+
+## Features
+
+- **Day schedule** drawn to scale from the day's events, with overlapping events side by side in their calendar's color.
+- **Task panel** that rotates through incomplete, pending and overdue tasks, showing how long is left or overdue.
+- **Task and calendar management**: create and edit both, with search, sorting and paging in the lists.
+- **Live updates** on the home page, sent over socket.io whenever a task, event or calendar changes.
+- **Validated API**: the forms and the server share the same zod schemas. Invalid input returns a 400 and unknown records return a 404.
+
+## Stack
+
+- [Nuxt 3](https://nuxt.com) (Vue 3, Nitro) and TypeScript
+- [Nuxt UI](https://ui.nuxt.com) and Tailwind CSS
+- SQLite through [Knex](https://knexjs.org) and better-sqlite3
+- [socket.io](https://socket.io), [zod](https://zod.dev) and [Luxon](https://moment.github.io/luxon/)
+- Vitest with `@nuxt/test-utils`, ESLint, Prettier and GitHub Actions
 
 ## Setup
 
-Make sure to install dependencies:
+Requires Node.js 22.18 or newer.
 
 ```bash
-# npm
 npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
+npm run db:seed   # optional: sample calendars, events and tasks for today
+npm run dev       # http://localhost:3000
 ```
 
-## Development Server
+The database is created on first start at `server/database.sqlite3`. Set `DATABASE_FILE` to keep it somewhere else.
 
-Start the development server on `http://localhost:3000`:
+| Command           | What it does                                                  |
+| ----------------- | ------------------------------------------------------------- |
+| `npm test`        | Builds the app and tests the API against a temporary database |
+| `npm run lint`    | Runs ESLint and the Prettier rules                            |
+| `npm run build`   | Builds for production into `.output`                          |
+| `npm run preview` | Serves the production build                                   |
 
-```bash
-# npm
-npm run dev
+## API
 
-# pnpm
-pnpm dev
+| Method and path                                     | Purpose                                                         |
+| --------------------------------------------------- | --------------------------------------------------------------- |
+| `GET /api/tasks`, `GET /api/calendars`              | List, with `q`, `orderBy`, `order`, `perPage` and `currentPage` |
+| `POST /api/tasks`, `POST /api/calendars`            | Create                                                          |
+| `GET`/`PUT /api/tasks/:id`, `/api/calendars/:id`    | Read or update one                                              |
+| `GET /api/tasks/incomplete`, `/pending`, `/overdue` | The task panel's lists                                          |
+| `GET /api/events/today`                             | Today's events                                                  |
+| `PUT /api/events/:id`                               | Update an event                                                 |
 
-# yarn
-yarn dev
+## Limitations
 
-# bun
-bun run dev
-```
-
-## Production
-
-Build the application for production:
-
-```bash
-# npm
-npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+- Events have no form or create endpoint yet. They come from the seed script or the database.
+- There are no user accounts, so run it for yourself on a trusted network.
+- "Today" is decided by the server's time zone.
