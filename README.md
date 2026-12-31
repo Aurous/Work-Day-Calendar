@@ -55,3 +55,7 @@ The database is created on first start at `server/database.sqlite3`. Set `DATABA
 - Tasks, events and calendars cannot be deleted in the app.
 - There are no user accounts, so run it for yourself on a trusted network.
 - "Today" is decided by the server's time zone.
+
+## License
+
+[MIT](LICENSE)
