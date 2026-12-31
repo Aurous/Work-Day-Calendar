@@ -43,8 +43,15 @@
 					}),
 			});
 		};
-	const addSortableHeader = ({ header, accessorKey, sortable, width }) => ({
+	const addSortableHeader = ({
+		header,
 		accessorKey,
+		sortable,
+		width,
+		cell,
+	}) => ({
+		accessorKey,
+		...(cell && { cell }),
 		header: sortable ? createSortableHeader(header) : header,
 		meta: {
 			class: {
@@ -106,7 +113,7 @@
 		<UButton
 			icon="i-lucide-square-plus"
 			size="lg"
-			:label="`Create new ${api}`"
+			:label="`Create new ${api.slice(0, -1)}`"
 			class="col-start-3 row-start-1 self-start justify-self-end"
 			:to="`/${api}/new`"
 		/>

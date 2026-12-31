@@ -12,18 +12,13 @@
 			icon: isCollapsed.value
 				? 'i-lucide-chevron-right'
 				: 'i-lucide-chevron-left',
-			label: 'Hide',
+			label: isCollapsed.value ? 'Expand menu' : 'Hide',
 			onClick: toggle,
 		},
 		{
 			icon: 'i-lucide-home',
 			label: 'Home',
 			to: '/',
-		},
-		{
-			icon: 'i-lucide-layout-dashboard',
-			label: 'Dashboard',
-			to: '/dashboard',
 		},
 		{
 			icon: 'i-lucide-calendar-days',
@@ -34,11 +29,6 @@
 			icon: 'i-lucide-circle-check-big',
 			label: 'Tasks',
 			to: '/tasks',
-		},
-		{
-			icon: 'i-lucide-cog',
-			label: 'Preferences',
-			to: '/preferences',
 		},
 	]);
 </script>
@@ -51,7 +41,8 @@
 		>
 			<UButton
 				v-for="{ label, ...item } in navItems"
-				:key="label"
+				:key="item.icon"
+				:aria-label="label"
 				:label="isCollapsed ? '' : label"
 				v-bind="item"
 				color="neutral"

@@ -1,24 +1,21 @@
 import type { Socket } from 'socket.io-client';
 
-export function useSocket() {
-	// get the socket
-	const { $socket: socket }: { $socket: Socket } = useNuxtApp();
-	// list of listeners
-	const listeners: Array<string> = [];
+type Listener = (data: unknown) => void;
 
-	// lazy removing listeners
-	onUnmounted(() => listeners.forEach((event) => socket?.off(event)));
+/** Subscribes to server events and unsubscribes when the component unmounts. */
+export function useSocket() {
+	// only provided in the browser, see plugins/socket.client.ts
+	const socket = useNuxtApp().$socket as Socket | undefined;
+	const listeners: Array<[string, Listener]> = [];
+
+	onUnmounted(() =>
+		listeners.forEach(([event, callback]) => socket?.off(event, callback))
+	);
 
 	return {
-		...socket,
-		on: (event: string, callback: (data: unknown) => void) => {
-			// // check for existing listener
-			// if (!listeners.includes(event)) {
-			// create listener
+		on: (event: string, callback: Listener) => {
 			socket?.on(event, callback);
-			// add listener to list
-			listeners.push(event);
-			// }
+			listeners.push([event, callback]);
 		},
 	};
 }

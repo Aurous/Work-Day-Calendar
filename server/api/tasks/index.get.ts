@@ -1,38 +1,21 @@
-import type { Knex } from 'knex';
+import { taskListQuery } from '#shared/schemas';
 
 export default defineEventHandler(async (event) => {
-	try {
-		const {
-			orderBy = 'id',
-			order = 'asc',
-			q,
-			isCompleted,
-			...pagination
-		} = getQuery(event);
+	const { orderBy, order, q, isCompleted, ...pagination } =
+		await getValidatedQuery(event, taskListQuery.parse);
 
-		return event.context
-			.knex('task')
-			.select('*')
-			.orderBy(orderBy, order)
-			.where((qb: Knex.QueryBuilder) => {
-				if (q) {
-					const search = `%${q}%`;
-					qb.where('title', 'like', search)
-						.orWhere('id', 'like', search)
-						.orWhere('isCompleted', 'like', search)
-						.orWhere('priority', 'like', search)
-						.orWhere('datetime', 'like', search);
-				}
-				if (isCompleted) qb.where('isCompleted', isCompleted);
-			})
-			.paginate({
-				...pagination,
-				isLengthAware: true,
-			});
-	} catch (error) {
-		throw createError({
-			statusCode: 404,
-			message: 'Not Found.',
-		});
+	const query = event.context.knex('task').select('*').orderBy(orderBy, order);
+	if (isCompleted) query.where('isCompleted', Number(isCompleted));
+	if (q) {
+		const search = `%${q}%`;
+		query.where((qb) =>
+			qb
+				.where('title', 'like', search)
+				.orWhere('id', 'like', search)
+				.orWhere('priority', 'like', search)
+				.orWhere('datetime', 'like', search)
+		);
 	}
+
+	return query.paginate({ ...pagination, isLengthAware: true });
 });

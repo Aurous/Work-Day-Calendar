@@ -1,13 +1,7 @@
+import { idParams } from '#shared/schemas';
+
 export default defineEventHandler(async (event) => {
-	try {
-		return event.context
-			.knex('calendar')
-			.where('id', getRouterParam(event, 'id'))
-			.first('*');
-	} catch (error) {
-		throw createError({
-			statusCode: 404,
-			message: 'Not Found.',
-		});
-	}
+	const { id } = await getValidatedRouterParams(event, idParams.parse);
+
+	return findRow(event.context.knex, 'calendar', id);
 });
