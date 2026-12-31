@@ -1,35 +1,9 @@
-<script setup lang="ts">
-	import type { FormSubmitEvent } from '@nuxt/ui';
-	import * as z from 'zod';
-
-	const schema = z.object({
-		title: z.string(),
-		priority: z.string(),
-	});
-
-	type Schema = z.output<typeof schema>;
-
-	const state = reactive<Partial<Schema>>({
-		title: undefined,
-		priority: undefined,
-	});
-
-	const toast = useToast();
-	async function onSubmit(event: FormSubmitEvent<Schema>) {
-		console.log(event.data);
-	}
-</script>
-
 <template>
-	<UForm :schema="schema" :state="state" class="space-y-4" @submit="onSubmit">
-		<UFormField label="Title" name="title">
-			<UInput v-model="state.title" />
-		</UFormField>
-
-		<UFormField label="Priority" name="priority">
-			<UInput v-model="state.priority" />
-		</UFormField>
-
-		<UButton type="submit">Save</UButton>
-	</UForm>
+	<div class="h-dvh">
+		<div class="h-1/8 border-b p-6 text-5xl">New task</div>
+		<div class="p-6">
+			<!-- dates are shown in the browser's time zone, which the server lacks -->
+			<ClientOnly><TodoForm /></ClientOnly>
+		</div>
+	</div>
 </template>

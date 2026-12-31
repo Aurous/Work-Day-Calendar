@@ -1,4 +1,9 @@
 <script setup lang="ts">
+	import { NuxtTime } from '#components';
+	import type { Task } from '#shared/types';
+
+	type Cell = { row: { original: Task } };
+
 	const headers = [
 		{
 			accessorKey: 'id',
@@ -16,6 +21,7 @@
 			accessorKey: 'isCompleted',
 			header: 'Completed',
 			sortable: true,
+			cell: ({ row }: Cell) => (row.original.isCompleted ? 'Yes' : 'No'),
 			width: '1/10',
 		},
 		{
@@ -28,6 +34,13 @@
 			accessorKey: 'datetime',
 			header: 'Due Date',
 			sortable: true,
+			// stored in UTC, shown in the browser's time zone
+			cell: ({ row }: Cell) =>
+				h(NuxtTime, {
+					datetime: `${row.original.datetime.replace(' ', 'T')}Z`,
+					dateStyle: 'medium',
+					timeStyle: 'short',
+				}),
 			width: '2/10',
 		},
 	];

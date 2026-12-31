@@ -1,17 +1,10 @@
 <script setup lang="ts">
+	import type { Task } from '#shared/types';
 	import { DateTime, type DurationUnit } from 'luxon';
 
 	const { api } = defineProps<{
 		api: string;
 	}>();
-
-	interface Task {
-		id: number;
-		title: string;
-		priority: number;
-		date: string;
-		dueDate: DateTime;
-	}
 
 	const priorityBorderColors = [
 		'border-white',
@@ -22,11 +15,13 @@
 		'border-[#b9192e]',
 	];
 
-	const { data, execute } = await useFetch(`/api/tasks/${api}`);
+	const { data, execute } = await useFetch<Task[]>(`/api/tasks/${api}`, {
+		default: () => [],
+	});
 	const tasks = computed(() =>
 		data.value.map((task) => ({
 			...task,
-			dueDate: DateTime.fromFormat(task.datetime, 'yyyy-MM-dd HH:mm:ss'),
+			dueDate: DateTime.fromSQL(task.datetime, { zone: 'utc' }),
 		}))
 	);
 
@@ -51,13 +46,11 @@
 			}
 		}
 
-		return 'Seconds ago';
+		return isFuture ? 'Due now' : 'Seconds ago';
 	}
 
-	onMounted(() => {
-		const { on } = useSocket();
-		on('task', () => execute());
-	});
+	const { on } = useSocket();
+	onMounted(() => on('task', () => execute()));
 </script>
 
 <template>
@@ -67,10 +60,11 @@
 				v-for="{ id, title, dueDate, priority } in tasks"
 				:key="id"
 				:variant="'outline'"
-				class="m-2"
+				class="m-2 cursor-pointer"
 				:ui="{
 					root: `border ${priorityBorderColors[priority]}`,
 				}"
+				@click="navigateTo(`/tasks/${id}`)"
 			>
 				<template #default>
 					<div class="flex place-content-between gap-5">

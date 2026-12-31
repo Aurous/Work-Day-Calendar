@@ -1,13 +1,12 @@
 export default defineNitroPlugin((nitro) => {
+	// The connection is shared by all requests, so it is never destroyed here.
+	const knex = getKnex();
+	const ready = ensureSchema(knex);
+
 	nitro.hooks.hook('request', async (event) => {
 		if (event.path.startsWith('/api')) {
-			event.context.knex = getKnex();
+			await ready;
+			event.context.knex = knex;
 		}
 	});
-	// since we are not spawning an instance of knex each call
-	// we do not need to destory the only connection
-	// we can just reuse the current one
-	// nitro.hooks.hook('afterResponse', async (event) => {
-	// 	if (event.context.knex) event.context.knex.destroy();
-	// });
 });

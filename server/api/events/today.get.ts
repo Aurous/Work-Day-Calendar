@@ -1,13 +1,7 @@
-export default defineEventHandler(async (event) => {
-	try {
-		return event.context
-			.knex('event')
-			.select('*')
-			.whereRaw("date(startDT, 'localtime') = date('now',  'localtime')");
-	} catch (error) {
-		throw createError({
-			statusCode: 404,
-			message: 'Not Found.',
-		});
-	}
-});
+export default defineEventHandler((event) =>
+	event.context
+		.knex('event')
+		.leftJoin('calendar', 'calendar.id', 'event.calendarId')
+		.select('event.*', 'calendar.color')
+		.whereRaw("date(startDT, 'localtime') = date('now', 'localtime')")
+);

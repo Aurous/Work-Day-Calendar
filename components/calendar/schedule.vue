@@ -6,7 +6,7 @@
 		title: string;
 		startDT: string;
 		endDT: string;
-		color: string;
+		color: string | null;
 	}
 
 	interface eventWithDateTime extends eventBase {
@@ -25,16 +25,15 @@
 		column: number;
 	}
 
-	const { data } = await useFetch('/api/events/today');
+	const { data, execute } = await useFetch('/api/events/today', {
+		default: () => [],
+	});
 
 	const scheduleData = computed(() => {
 		const used = new Set<number>();
 		const active = new Map<number, number>();
 
 		let maxColumnWidth = 1;
-		let lowestStartDT = DateTime.local().endOf('day');
-		let highestEndDT = DateTime.local().startOf('day');
-
 		const events = data.value
 			.flatMap((data: eventBase): point => {
 				const start = DateTime.fromISO(data.startDT, {
@@ -58,17 +57,14 @@
 				({ time: timeA, type }, { time: timeB }) =>
 					timeA.valueOf() - timeB.valueOf() || (type === 'end' ? -1 : 1)
 			)
-			.reduce((events, { event, type, time }) => {
-				const { id, end } = event;
+			.reduce((events, { event, type }) => {
+				const { id } = event;
 				if (type === 'start') {
 					// Assign next free column
 					let column = 1;
 					while (used.has(column)) column++;
 					used.add(column);
 					active.set(id, column);
-					// Track bounds
-					if (time < lowestStartDT) lowestStartDT = time;
-					if (end > highestEndDT) highestEndDT = end;
 					if (column > maxColumnWidth) maxColumnWidth = column;
 					// Store event with column
 					events.push({
@@ -94,54 +90,58 @@
 				),
 			}));
 
-		// Get the total difference in hours
-		const totalDiff = Interval.fromDateTimes(lowestStartDT, highestEndDT);
-		// == calculate how much time should be used in the display
-		// add 3 hours to offset to ensure that we have space around
-		// the edge
-		let totalHours = Math.floor(totalDiff.length('hours')) + 3;
-		// but if the total difference does not have a remainder
-		// we know that the time should be 1 hour on either side
-		if (totalDiff.length('hours') % 1 === 0) totalHours -= 1;
+		// Show an hour of space on either side of the events, within the day.
+		// Without events, show regular working hours.
+		const endOfDay = DateTime.local().endOf('day');
+		const firstHour = events.length
+			? Math.min(...events.map(({ start }) => start.hour))
+			: 9;
+		const lastHour = events.length
+			? Math.max(
+					...events.map(({ end }) =>
+						end > endOfDay ? 24 : Math.ceil(end.hour + end.minute / 60)
+					)
+				)
+			: 17;
+		const startingHour = Math.max(0, firstHour - 1);
+		const totalHours = Math.min(24, lastHour + 1) - startingHour;
 
 		return {
 			totalTime: totalHours * 60,
 			totalHours,
-			startingHour: parseInt(lowestStartDT.toFormat('H')) - 1,
+			startingHour,
 			totalColumnWidth: maxColumnWidth * 2 + 2,
 			events,
 		};
 	});
 
-	const {
-		totalTime = 0,
-		totalHours = 0,
-		startingHour = 0,
-		totalColumnWidth = 0,
-		events = [],
-	} = scheduleData.value;
+	const totalTime = computed(() => scheduleData.value.totalTime);
+	const totalHours = computed(() => scheduleData.value.totalHours);
+	const startingHour = computed(() => scheduleData.value.startingHour);
+	const totalColumnWidth = computed(() => scheduleData.value.totalColumnWidth);
+	const events = computed(() => scheduleData.value.events);
+
+	const { on } = useSocket();
+	onMounted(() => on('calendar', () => execute()));
 
 	function getEventStyle(event: eventsWithColumn) {
-		const { id, start, end, interval, column, color, hasOverlap } = event;
-		const [hours, minutes] = start
-			.toFormat('H:m')
-			.split(':')
-			.map((key) => parseInt(key));
-		const totalMinutes = hours * 60 + minutes;
-		const hourShift = totalMinutes / 60 - startingHour;
-		// use totals and hourShift to cross multiply to get starting row grid
-		const rowStart = (totalTime * hourShift) / totalHours + 1;
-		const span = interval.length('hours') * 60;
+		const { start, interval, column, color, hasOverlap } = event;
+		// one grid row per minute, counted from the first hour on display
+		const rowStart = (start.hour - startingHour.value) * 60 + start.minute + 1;
+		const span = Math.min(
+			interval.length('minutes'),
+			totalTime.value - rowStart + 1
+		);
 
 		let colSpan = 2;
 		const pref = true;
 		// TODO: move this to a preference
-		if (pref && !hasOverlap) colSpan = totalColumnWidth - 2;
+		if (pref && !hasOverlap) colSpan = totalColumnWidth.value - 2;
 		const fontSize = span < 30 ? 'xs' : 'md';
 		const padding = span < 30 ? 0.25 : 2;
 
 		return {
-			backgroundColor: color,
+			backgroundColor: color ?? '#525252',
 			gridRow: `${rowStart} / span ${span}`,
 			gridColumn: `${column * 2} / span ${colSpan}`,
 			fontSize: `var(--text-${fontSize})`,

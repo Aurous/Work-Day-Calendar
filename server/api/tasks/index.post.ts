@@ -1,14 +1,13 @@
+import { taskCreateSchema } from '#shared/schemas';
+
 export default defineEventHandler(async (event) => {
-	try {
-		// const body = await readBody(event);
-		return event.context
-			.knex('task')
-			.where('id', getRouterParam(event, 'id'))
-			.first('*');
-	} catch (error) {
-		throw createError({
-			statusCode: 404,
-			message: 'Not Found.',
-		});
-	}
+	const task = await readValidatedBody(event, taskCreateSchema.parse);
+
+	const [created] = await event.context
+		.knex('task')
+		.insert({ ...task, isCompleted: Number(task.isCompleted) }, '*');
+	getSocket().emit('task');
+
+	setResponseStatus(event, 201);
+	return created;
 });
