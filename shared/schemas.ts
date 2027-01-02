@@ -3,12 +3,17 @@ import { z } from 'zod';
 
 // Accepts ISO 8601 (with or without an offset) as well as the
 // "yyyy-MM-dd HH:mm:ss" form the API returns. No offset means UTC.
+// The full date is required: Luxon would fill in the rest of "10:30" or "2099".
+const startsWithDate = /^\s*\d{4}-\d{2}-\d{2}/;
 const parseUtc = (value: string) =>
 	DateTime.fromISO(value.trim().replace(' ', 'T'), { zone: 'utc' });
 
 const dateTime = z
 	.string()
-	.refine((value) => parseUtc(value).isValid, 'Enter a valid date and time');
+	.refine(
+		(value) => startsWithDate.test(value) && parseUtc(value).isValid,
+		'Enter a valid date and time'
+	);
 
 export const TASK_DATETIME_FORMAT = 'yyyy-MM-dd HH:mm:ss';
 

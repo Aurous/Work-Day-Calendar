@@ -7,6 +7,7 @@
 	const dropdown = ref([10, 25, 50]);
 	const perPage = ref(10);
 	const query = ref({
+		q: '',
 		currentPage: 1,
 		perPage: 10,
 		order: 'asc',
@@ -71,6 +72,12 @@
 	);
 	// run the data execute when the query has changed
 	watch(query, (newData) => execute(), { deep: true });
+	// A search starts at the first page. Both change in one assignment, so the
+	// new text is never requested together with the old page.
+	const search = computed({
+		get: () => query.value.q,
+		set: (q) => (query.value = { ...query.value, q, currentPage: 1 }),
+	});
 	// make sure to update the query when changing the sort
 	watch(
 		sorting,
@@ -106,7 +113,7 @@
 <template>
 	<div class="grid h-full grid-cols-3 grid-rows-13">
 		<UInput
-			v-model="query.q"
+			v-model="search"
 			placeholder="Search..."
 			class="col-start-1 row-start-1"
 		/>
