@@ -1,7 +1,5 @@
 <script setup lang="ts">
-	import { DateTime } from 'luxon';
-
-	const date = ref(DateTime.now());
+	const date = useNow('day');
 </script>
 
 <template>

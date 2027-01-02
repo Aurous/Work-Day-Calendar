@@ -15,7 +15,6 @@ export default defineNitroPlugin((nitroApp: NitroApp) => {
 		'/socket.io/',
 		defineEventHandler({
 			handler(event) {
-				// @ts-expect-error private method and property
 				engine.handleRequest(event.node.req, event.node.res);
 				event._handled = true;
 			},

@@ -30,14 +30,15 @@ npm run db:seed   # optional: sample calendars, events and tasks for today
 npm run dev       # http://localhost:3000
 ```
 
-The database is created on first start at `server/database.sqlite3`. Set `DATABASE_FILE` to keep it somewhere else.
+The database is created on first start at `server/database.sqlite3`. Set `DATABASE_FILE`, for example in `.env`, to keep it somewhere else.
 
-| Command           | What it does                                                  |
-| ----------------- | ------------------------------------------------------------- |
-| `npm test`        | Builds the app and tests the API against a temporary database |
-| `npm run lint`    | Runs ESLint and the Prettier rules                            |
-| `npm run build`   | Builds for production into `.output`                          |
-| `npm run preview` | Serves the production build                                   |
+| Command             | What it does                                                                            |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| `npm test`          | Runs the unit tests, then builds the app and tests its API against a temporary database |
+| `npm run lint`      | Runs ESLint and the Prettier rules                                                      |
+| `npm run typecheck` | Checks the types                                                                        |
+| `npm run build`     | Builds for production into `.output`                                                    |
+| `npm run preview`   | Serves the production build                                                             |
 
 ## API
 

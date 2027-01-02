@@ -12,6 +12,12 @@ export default defineNuxtConfig({
 			htmlAttrs: { lang: 'en' },
 		},
 	},
+	typescript: {
+		tsConfig: {
+			// scripts/seed.ts is run by Node itself, which needs the extensions
+			compilerOptions: { allowImportingTsExtensions: true },
+		},
+	},
 	vite: {
 		optimizeDeps: {
 			// Bundle these up front. Otherwise Vite finds them on the first visit
@@ -21,6 +27,7 @@ export default defineNuxtConfig({
 	},
 	nitro: {
 		experimental: {
+			// @ts-expect-error missing from the types that Nuxt resolves here
 			websocket: true,
 		},
 	},

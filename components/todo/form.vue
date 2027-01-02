@@ -5,9 +5,6 @@
 
 	const { task } = defineProps<{ task?: Task }>();
 
-	// matches the value format of <input type="datetime-local">
-	const inputFormat = "yyyy-MM-dd'T'HH:mm";
-
 	const priorities = [
 		{ label: '0 - None', value: 0 },
 		{ label: '1 - Lowest', value: 1 },
@@ -21,10 +18,9 @@
 	const state = reactive({
 		title: task?.title ?? '',
 		priority: task?.priority ?? 3,
-		datetime: (task
-			? DateTime.fromSQL(task.datetime, { zone: 'utc' }).toLocal()
-			: DateTime.local().plus({ days: 1 }).startOf('hour')
-		).toFormat(inputFormat),
+		datetime: toInputTime(
+			task?.datetime ?? DateTime.local().plus({ days: 1 }).startOf('hour')
+		),
 		isCompleted: Boolean(task?.isCompleted),
 	});
 
@@ -36,7 +32,7 @@
 			method: task ? 'PUT' : 'POST',
 			body: {
 				...state,
-				datetime: DateTime.fromISO(state.datetime).toUTC().toISO(),
+				datetime: fromInputTime(state.datetime, task?.datetime),
 			},
 			message: task ? 'Task updated' : 'Task created',
 			redirect: '/tasks',
