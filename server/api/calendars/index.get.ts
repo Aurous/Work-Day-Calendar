@@ -10,15 +10,7 @@ export default defineEventHandler(async (event) => {
 		.knex('calendar')
 		.select('*')
 		.orderBy(orderBy, order);
-	if (q) {
-		const search = `%${q}%`;
-		query.where((qb) =>
-			qb
-				.where('name', 'like', search)
-				.orWhere('id', 'like', search)
-				.orWhere('color', 'like', search)
-		);
-	}
+	if (q) whereContains(query, ['name', 'id', 'color'], q);
 
 	return query.paginate({ ...pagination, isLengthAware: true });
 });

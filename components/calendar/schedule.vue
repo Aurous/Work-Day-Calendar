@@ -128,8 +128,9 @@
 		const { start, interval, column, color, hasOverlap } = event;
 		// one grid row per minute, counted from the first hour on display
 		const rowStart = (start.hour - startingHour.value) * 60 + start.minute + 1;
+		// a span has to be a whole number, or the browser ignores the position
 		const span = Math.min(
-			interval.length('minutes'),
+			Math.max(1, Math.round(interval.length('minutes'))),
 			totalTime.value - rowStart + 1
 		);
 

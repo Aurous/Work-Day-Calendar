@@ -97,10 +97,21 @@ describe('creating tasks', () => {
 		['a blank title', { ...task, title: '  ' }],
 		['a priority out of range', { ...task, priority: 6 }],
 		['an invalid date', { ...task, datetime: 'tomorrow' }],
+		['a time without a date', { ...task, datetime: '10:30' }],
+		['a year without a date', { ...task, datetime: '2099' }],
 		['malformed JSON', '{"title":'],
 	])('rejects %s with a 400', async (_name, body) => {
 		expect((await send('POST', '/api/tasks', body)).status).toBe(400);
 	});
+
+	it.each([undefined, 'text/plain', 'application/x-www-form-urlencoded'])(
+		'rejects a body sent as %s with a 415',
+		async (type) => {
+			const body = new Blob([JSON.stringify(task)], { type });
+			const response = await fetch('/api/tasks', { method: 'POST', body });
+			expect(response.status).toBe(415);
+		}
+	);
 
 	it('tells connected clients about the new task', () =>
 		expectNotification('task', () => createTask()));
@@ -174,9 +185,28 @@ describe('reading tasks', () => {
 		expect(page.pagination.total).toBe(2);
 		expect((await fetch('/api/tasks?orderBy=nope')).status).toBe(400);
 	});
+
+	it.each(['%', '_', '!'])('searches for a literal %s', async (character) => {
+		const title = `Literal ${character} sign`;
+		await createTask({ title });
+		await createTask({ title: 'Literal plain sign' });
+		const q = encodeURIComponent(`l ${character} s`);
+		const page = await $fetch<{ data: Task[] }>(`/api/tasks?q=${q}`);
+
+		expect(page.data.map(({ title }) => title)).toEqual([title]);
+	});
 });
 
 describe('calendars', () => {
+	it('searches for a literal %', async () => {
+		const { id } = await createCalendar();
+		const list = (q: string) =>
+			$fetch<{ data: Calendar[] }>(`/api/calendars?perPage=100&q=${q}`);
+
+		expect((await list('%25')).data).toEqual([]);
+		expect((await list('work')).data.map(({ id }) => id)).toContain(id);
+	});
+
 	it('updates a calendar', async () => {
 		const { id } = await createCalendar();
 		const values = { name: 'Home', color: '#15803d' };
