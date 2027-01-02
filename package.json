@@ -13,8 +13,9 @@
     "lint:fix": "eslint . --fix",
     "prettier": "prettier --write .",
     "format": "npm-run-all -p lint:fix prettier",
-    "db:seed": "node scripts/seed.ts",
-    "test": "vitest run"
+    "db:seed": "node --env-file-if-exists=.env scripts/seed.ts",
+    "test": "vitest run",
+    "typecheck": "nuxt typecheck"
   },
   "dependencies": {
     "@nuxt/icon": "^1.13.0",

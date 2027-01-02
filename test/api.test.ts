@@ -149,6 +149,55 @@ describe('updating tasks', () => {
 	});
 });
 
+describe('update notifications', () => {
+	it('tells connected clients about a changed task', async () => {
+		const { id } = await createTask();
+		await expectNotification('task', () =>
+			send('PUT', `/api/tasks/${id}`, { ...task, title: 'Changed' })
+		);
+	});
+
+	it('tells connected clients about a changed calendar', async () => {
+		const { id } = await createCalendar();
+		await expectNotification('calendar', () =>
+			send('PUT', `/api/calendars/${id}`, { name: 'Home', color: '#15803d' })
+		);
+	});
+
+	it('tells connected clients about a changed event', async () => {
+		const { id: calendarId } = await createCalendar();
+		const { id } = await createEvent({ calendarId });
+		await expectNotification('calendar', () =>
+			send('PUT', `/api/events/${id}`, {
+				title: 'Changed',
+				...eventTimes,
+				calendarId,
+			})
+		);
+	});
+
+	it('stays quiet when nothing changed', async () => {
+		const { id } = await createTask();
+		const received: string[] = [];
+		const socket = io(url('/'));
+		try {
+			await new Promise<void>((resolve) => socket.on('connect', resolve));
+			socket.onAny((name) => received.push(name));
+			const calendar = new Promise<void>((resolve) =>
+				socket.on('calendar', () => resolve())
+			);
+			await send('PUT', `/api/tasks/${id}`, task);
+			// messages arrive in order, so one for the task would come first
+			await createCalendar();
+			await calendar;
+		} finally {
+			socket.disconnect();
+		}
+
+		expect(received).toEqual(['calendar']);
+	});
+});
+
 describe('reading tasks', () => {
 	it('returns 404 for an unknown task', async () => {
 		expect((await fetch('/api/tasks/99999')).status).toBe(404);
@@ -172,6 +221,28 @@ describe('reading tasks', () => {
 		expect(overdue).not.toContain(next.id);
 		expect(pending).toContain(next.id);
 		expect(pending).not.toContain(late.id);
+	});
+
+	it('lists the six most urgent open tasks as incomplete', async () => {
+		const done = await createTask({
+			priority: 5,
+			datetime: '1990-01-01',
+			isCompleted: true,
+		});
+		const urgent: number[] = [];
+		for (const year of [1996, 1995, 1994, 1993, 1992, 1991, 1990]) {
+			const { id } = await createTask({
+				priority: 5,
+				datetime: `${year}-01-01`,
+			});
+			urgent.unshift(id);
+		}
+		const ids = (await $fetch<Task[]>('/api/tasks/incomplete')).map(
+			({ id }) => id
+		);
+
+		expect(ids).toEqual(urgent.slice(0, 6));
+		expect(ids).not.toContain(done.id);
 	});
 
 	it('searches, pages and rejects unknown sort columns', async () => {
@@ -205,6 +276,32 @@ describe('calendars', () => {
 
 		expect((await list('%25')).data).toEqual([]);
 		expect((await list('work')).data.map(({ id }) => id)).toContain(id);
+	});
+
+	it('reads one calendar and returns 404 for an unknown one', async () => {
+		const created = await createCalendar();
+
+		expect(await $fetch(`/api/calendars/${created.id}`)).toEqual(created);
+		expect((await fetch('/api/calendars/99999')).status).toBe(404);
+	});
+
+	it('searches, sorts and pages calendars', async () => {
+		for (const name of ['Needle a', 'Needle c', 'Needle b']) {
+			await send('POST', '/api/calendars', { name, color: '#2563eb' });
+		}
+		const list = (currentPage: number) =>
+			$fetch<{ data: Calendar[]; pagination: object }>(
+				`/api/calendars?q=needle&orderBy=name&perPage=2&currentPage=${currentPage}`
+			);
+		const [first, second] = [await list(1), await list(2)];
+
+		expect(first.data.map(({ name }) => name)).toEqual([
+			'Needle a',
+			'Needle b',
+		]);
+		expect(second.data.map(({ name }) => name)).toEqual(['Needle c']);
+		// the event form relies on this to load every calendar
+		expect(first.pagination).toMatchObject({ total: 3, lastPage: 2 });
 	});
 
 	it('updates a calendar', async () => {

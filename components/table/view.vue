@@ -1,6 +1,20 @@
 <script setup lang="ts">
+	import type { TableColumn, TableRow } from '@nuxt/ui';
+
+	type Row = Record<string, unknown>;
+
+	interface Header {
+		accessorKey: string;
+		header: string;
+		sortable: boolean;
+		width?: string;
+		// each page knows the type of its own rows
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		cell?: (context: any) => unknown;
+	}
+
 	const { api, headers } = defineProps<{
-		headers: object[];
+		headers: Header[];
 		api: string;
 	}>();
 
@@ -20,14 +34,14 @@
 		},
 	]);
 
-	const getSortIcon = (isSorted) =>
+	const getSortIcon = (isSorted: false | 'asc' | 'desc') =>
 		isSorted
 			? isSorted === 'asc'
 				? 'i-lucide-arrow-up-narrow-wide'
 				: 'i-lucide-arrow-down-wide-narrow'
 			: 'i-lucide-arrow-up-down';
 	const createSortableHeader =
-		(header) =>
+		(header: string): TableColumn<Row>['header'] =>
 		({ column }) => {
 			const isSorted = column.getIsSorted();
 
@@ -50,7 +64,7 @@
 		sortable,
 		width,
 		cell,
-	}) => ({
+	}: Header): TableColumn<Row> => ({
 		accessorKey,
 		...(cell && { cell }),
 		header: sortable ? createSortableHeader(header) : header,
@@ -60,41 +74,35 @@
 			},
 		},
 	});
-	const columns = ref(headers.map(addSortableHeader));
+	const columns = headers.map(addSortableHeader);
 
-	// api call for table
-	const { data, error, pending, execute } = await useFetch(
-		() => `/api/${api}`,
-		{
-			query: computed(() => query.value),
-			immediate: true,
-		}
-	);
-	// run the data execute when the query has changed
-	watch(query, (newData) => execute(), { deep: true });
-	// A search starts at the first page. Both change in one assignment, so the
-	// new text is never requested together with the old page.
-	const search = computed({
-		get: () => query.value.q,
-		set: (q) => (query.value = { ...query.value, q, currentPage: 1 }),
+	// fetches again by itself whenever the query changes
+	const { data, error, pending } = await useFetch<{
+		data: Row[];
+		pagination: { total: number };
+	}>(() => `/api/${api}`, { query });
+	// Wait for a pause in typing. A search starts at the first page, and both
+	// change in one assignment so they are never requested separately.
+	const search = ref('');
+	let searchTimer: ReturnType<typeof setTimeout>;
+	watch(search, (q) => {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(() => {
+			query.value = { ...query.value, q, currentPage: 1 };
+		}, 250);
 	});
+	onUnmounted(() => clearTimeout(searchTimer));
 	// make sure to update the query when changing the sort
 	watch(
 		sorting,
-		([{ id, desc }]) => {
+		([sort]) => {
+			if (!sort) return;
+			const { id, desc } = sort;
 			query.value = {
 				...query.value,
 				order: desc ? 'desc' : 'asc',
 				orderBy: id,
 			};
-		},
-		{ deep: true }
-	);
-	// prevent data from becoming null when fetching updates
-	watch(
-		data,
-		(newData, oldData, callback) => {
-			if (newData === null) data.value = oldData;
 		},
 		{ deep: true }
 	);
@@ -106,7 +114,7 @@
 		};
 	});
 
-	const onSelect = (row: TableRow<Payment>) =>
+	const onSelect = (row: TableRow<Row>) =>
 		navigateTo(`/${api}/${row.getValue('id')}`);
 </script>
 
@@ -125,8 +133,6 @@
 			:to="`/${api}/new`"
 		/>
 		<UTable
-			ref="table"
-			v-model:pagination="query"
 			v-model:sorting="sorting"
 			:data="data?.data"
 			:columns="columns"
@@ -134,7 +140,15 @@
 			class="col-span-3 col-start-1 row-span-11 row-start-2"
 			sticky
 			@select="onSelect"
-		/>
+		>
+			<template #empty>
+				{{
+					error
+						? `The ${api} could not be loaded. Please try again.`
+						: 'No data'
+				}}
+			</template>
+		</UTable>
 		<UPagination
 			v-model:page="query.currentPage"
 			:total="data?.pagination.total"

@@ -23,7 +23,7 @@
 	const activeTab = ref('incomplete');
 	const progress = ref(0);
 	const pauseCount = ref(0);
-	let animation: NodeJS.Timer;
+	let animation: ReturnType<typeof setInterval>;
 
 	onMounted(() => {
 		animation = setInterval(() => {

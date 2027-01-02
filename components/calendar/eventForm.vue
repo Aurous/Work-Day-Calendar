@@ -5,16 +5,28 @@
 
 	const { event } = defineProps<{ event?: CalendarEvent }>();
 
-	// matches the value format of <input type="datetime-local">
-	const inputFormat = "yyyy-MM-dd'T'HH:mm";
-
-	const { data: calendars, status } = useFetch<{ data: Calendar[] }>(
-		'/api/calendars',
-		{ query: { orderBy: 'name', perPage: 100 } }
+	// the API returns at most 100 calendars at a time
+	const { data: calendars, status } = useAsyncData(
+		'all-calendars',
+		async () => {
+			const all: Calendar[] = [];
+			let lastPage = 1;
+			for (let currentPage = 1; currentPage <= lastPage; currentPage++) {
+				const page = await $fetch<{
+					data: Calendar[];
+					pagination: { lastPage: number };
+				}>('/api/calendars', {
+					query: { orderBy: 'name', perPage: 100, currentPage },
+				});
+				all.push(...page.data);
+				lastPage = page.pagination.lastPage;
+			}
+			return all;
+		}
 	);
 	const calendarItems = computed(
 		() =>
-			calendars.value?.data.map(({ id, name }) => ({
+			calendars.value?.map(({ id, name }) => ({
 				label: name,
 				value: id,
 			})) ?? []
@@ -22,20 +34,14 @@
 
 	// the API stores UTC, the form shows the user's local time
 	const nextHour = DateTime.local().plus({ hours: 1 }).startOf('hour');
-	const start = event ? DateTime.fromISO(event.startDT) : nextHour;
-	const end = event
-		? DateTime.fromISO(event.endDT)
-		: nextHour.plus({ hours: 1 });
 	const state = reactive({
 		title: event?.title ?? '',
 		calendarId: event?.calendarId ?? undefined,
-		startDT: start.toFormat(inputFormat),
-		endDT: end.toFormat(inputFormat),
+		startDT: toInputTime(event?.startDT ?? nextHour),
+		endDT: toInputTime(event?.endDT ?? nextHour.plus({ hours: 1 })),
 	});
 
 	const { saving, save } = useSave();
-
-	const toUtc = (local: string) => DateTime.fromISO(local).toUTC().toISO();
 
 	const onSubmit = () =>
 		save({
@@ -43,8 +49,8 @@
 			method: event ? 'PUT' : 'POST',
 			body: {
 				...state,
-				startDT: toUtc(state.startDT),
-				endDT: toUtc(state.endDT),
+				startDT: fromInputTime(state.startDT, event?.startDT),
+				endDT: fromInputTime(state.endDT, event?.endDT),
 			},
 			message: event ? 'Event updated' : 'Event created',
 			redirect: '/',
@@ -71,7 +77,10 @@
 				placeholder="Choose a calendar"
 				class="w-full"
 			/>
-			<template v-if="status === 'success' && !calendarItems.length" #help>
+			<template v-if="status === 'error'" #help>
+				The calendars could not be loaded. Reload the page to try again.
+			</template>
+			<template v-else-if="status === 'success' && !calendarItems.length" #help>
 				There are no calendars yet.
 				<ULink to="/calendars/new" class="underline">Create one first</ULink>
 				.
